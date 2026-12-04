@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>English Speech Coach - 手書き英作文リーダー＆発音トレーナー</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for crisp educational icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f0f7ff;
+            color: #1e293b;
+        }
+        /* カメラガイド枠のアニメーション */
+        .scan-line {
+            background: linear-gradient(to bottom, rgba(59, 130, 246, 0), rgba(59, 130, 246, 0.5), rgba(59, 130, 246, 0));
+            animation: scan 2.5s infinite linear;
+        }
+        @keyframes scan {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(300%); }
+        }
+        /* 読み上げハイライトのスタイル */
+        .highlight-word {
+            background-color: #fef08a;
+            color: #1e3a8a;
+            border-radius: 4px;
+            padding: 1px 3px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+            transition: background-color 0.1s ease;
+        }
+        /* カスタムレンジスライダー */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 2px 4px rgba(37, 99, 235, 0.4);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-4xl mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                    <i class="fa-solid fa-microphone-lines text-xl text-yellow-300"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl tracking-tight leading-tight">English Speech Coach</h1>
+                    <p class="text-xs text-blue-100">手書き英作文の読み取り＆発音練習サポート</p>
+                </div>
+            </div>
+            <button onclick="resetAll()" class="text-xs sm:text-sm bg-white/15 hover:bg-white/25 active:bg-white/30 px-3 py-2 rounded-xl transition flex items-center gap-1.5 font-medium">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span>最初から</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 通知トースト（alertの代替） -->
+    <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-4xl w-full mx-auto px-4 py-6 space-y-6">
+
+        <!-- ステップインジケーター -->
+        <div class="bg-white rounded-2xl p-3 sm:p-4 shadow-sm border border-blue-100">
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div id="badge-step-1" class="flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-blue-600 text-white font-bold text-xs sm:text-sm transition-all">
+                    <span class="w-6 h-6 rounded-full bg-white text-blue-600 flex items-center justify-center text-xs font-extrabold">1</span>
+                    <span>原稿を撮影</span>
+                </div>
+                <div id="badge-step-2" class="flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs sm:text-sm transition-all">
+                    <span class="w-6 h-6 rounded-full bg-slate-300 text-white flex items-center justify-center text-xs font-extrabold">2</span>
+                    <span>英文を確認・編集</span>
+                </div>
+                <div id="badge-step-3" class="flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs sm:text-sm transition-all">
+                    <span class="w-6 h-6 rounded-full bg-slate-300 text-white flex items-center justify-center text-xs font-extrabold">3</span>
+                    <span>お手本を聞く</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             STEP 1: カメラ撮影 ＆ Canvasプレビュー
+        ========================================================= -->
+        <section id="section-step-1" class="bg-white rounded-3xl shadow-sm border border-blue-100 overflow-hidden transition-all">
+            <div class="bg-blue-50/70 px-5 py-4 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-blue-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">STEP 1</span>
+                    <h2 class="font-bold text-base sm:text-lg text-slate-800">手書き原稿をカメラで撮影（または画像選択）</h2>
+                </div>
+                <span class="text-xs text-slate-500"><i class="fa-solid fa-lightbulb text-amber-400 mr-1"></i>明るい場所で真上から撮ると精度UP!</span>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <!-- カメラ＆Canvas表示エリア -->
+                <div class="relative w-full bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center min-h-[260px] sm:min-h-[340px] border-2 border-slate-200">
+                    
+                    <!-- 初期プレースホルダー（カメラ起動前） -->
+                    <div id="camera-placeholder" class="text-center p-6 space-y-4">
+                        <div class="w-16 h-16 bg-slate-800 text-blue-400 rounded-full flex items-center justify-center mx-auto text-2xl shadow-inner">
+                            <i class="fa-solid fa-camera"></i>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-white font-medium text-sm sm:text-base">カメラを起動してノートや原稿を撮影しよう</p>
+                            <p class="text-slate-400 text-xs">または端末に保存されている写真も使えます</p>
+                        </div>
+                        <div class="flex flex-wrap justify-center gap-3 pt-2">
+                            <button id="btn-start-camera" onclick="startCamera()" class="bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold px-5 py-3 rounded-xl shadow-lg shadow-blue-600/30 transition flex items-center gap-2 text-sm">
+                                <i class="fa-solid fa-video"></i>
+                                <span>カメラを起動する</span>
+                            </button>
+                            <label class="bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-bold px-5 py-3 rounded-xl cursor-pointer transition flex items-center gap-2 text-sm">
+                                <i class="fa-solid fa-image"></i>
+                                <span>画像ファイルを選択</span>
+                                <input type="file" id="file-input" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- リアルタイムカメラ映像 -->
+                    <video id="camera-video" autoplay playsinline muted class="hidden w-full max-h-[460px] object-contain"></video>
+                    
+                    <!-- カメラ撮影時のガイドフレーム -->
+                    <div id="camera-overlay" class="hidden absolute inset-4 border-2 border-dashed border-white/60 rounded-xl pointer-events-none flex flex-col justify-between p-3">
+                        <div class="flex justify-between text-white/80 text-xs font-medium drop-shadow">
+                            <span><i class="fa-solid fa-crop-simple mr-1"></i>枠内に英文を収めてください</span>
+                            <span id="camera-facing-label" class="bg-black/40 px-2 py-0.5 rounded">背面カメラ</span>
+                        </div>
+                        <div class="text-center text-white/80 text-xs drop-shadow">
+                            影が入らないように調整しよう
+                        </div>
+                    </div>
+
+                    <!-- 撮影・選択後の画像描画用 Canvas -->
+                    <canvas id="capture-canvas" class="hidden max-w-full max-h-[460px] object-contain rounded-lg"></canvas>
+                </div>
+
+                <!-- カメラ操作コントロールバー（カメラ起動中） -->
+                <div id="camera-controls" class="hidden flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <button onclick="switchCamera()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-4 py-3 rounded-xl transition flex items-center gap-2 text-sm">
+                        <i class="fa-solid fa-camera-rotate"></i>
+                        <span>カメラ切替</span>
+                    </button>
+                    <button onclick="capturePhoto()" class="bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold px-8 py-3.5 rounded-2xl shadow-lg shadow-blue-600/30 transition flex items-center gap-2 text-base">
+                        <i class="fa-solid fa-camera"></i>
+                        <span>撮影する！</span>
+                    </button>
+                    <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-4 py-3 rounded-xl cursor-pointer transition flex items-center gap-2 text-sm">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <span>画像選択</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+                </div>
+
+                <!-- 撮影完了後のコントロールバー（Canvas表示中） -->
+                <div id="canvas-controls" class="hidden space-y-3 pt-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                        <div class="flex items-center gap-2">
+                            <button onclick="rotateCanvasImage(-90)" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium px-3 py-2 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5" title="左に90度回転">
+                                <i class="fa-solid fa-rotate-left"></i>
+                                <span>左回転</span>
+                            </button>
+                            <button onclick="rotateCanvasImage(90)" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium px-3 py-2 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5" title="右に90度回転">
+                                <i class="fa-solid fa-rotate-right"></i>
+                                <span>右回転</span>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="retakePhoto()" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium px-3 py-2 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-camera"></i>
+                                <span>撮り直す</span>
+                            </button>
+                            <label class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium px-3 py-2 rounded-xl text-xs sm:text-sm cursor-pointer transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-image"></i>
+                                <span>別画像</span>
+                                <input type="file" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- AI読み取り実行ボタン -->
+                    <button id="btn-run-ocr" onclick="recognizeHandwriting()" class="w-full bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 active:scale-[0.99] text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-3 text-base sm:text-lg">
+                        <i class="fa-solid fa-wand-magic-sparkles text-yellow-300"></i>
+                        <span>AIで手書き英文を読み取る</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             ローディング表示（OCR処理中）
+        ========================================================= -->
+        <div id="ocr-loading" class="hidden bg-white rounded-3xl p-8 shadow-sm border border-indigo-100 text-center space-y-4">
+            <div class="relative w-16 h-16 mx-auto">
+                <div class="absolute inset-0 rounded-full border-4 border-indigo-100"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-indigo-600 border-t-transparent animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-indigo-600">
+                    <i class="fa-solid fa-glasses text-xl"></i>
+                </div>
+            </div>
+            <div>
+                <h3 class="font-bold text-lg text-slate-800">AIがあなたの英作文を読み取っています...</h3>
+                <p class="text-sm text-slate-500 mt-1">手書きの文字やピリオド・カンマを丁寧に解析中です（数秒かかります）</p>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             STEP 2: 読み取った英文の確認・編集 ＆ AI添削アドバイス
+        ========================================================= -->
+        <section id="section-step-2" class="bg-white rounded-3xl shadow-sm border border-blue-100 overflow-hidden transition-all">
+            <div class="bg-indigo-50/70 px-5 py-4 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-indigo-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">STEP 2</span>
+                    <h2 class="font-bold text-base sm:text-lg text-slate-800">読み取った英文の確認・編集</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="word-count-badge" class="text-xs font-semibold bg-white text-indigo-700 px-3 py-1 rounded-full border border-indigo-200">
+                        0 words
+                    </span>
+                </div>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <p><i class="fa-solid fa-pen-to-square text-indigo-500 mr-1"></i>読み間違いがあれば、下の枠内をタップして自由に修正できます。</p>
+                    <button onclick="insertSampleText()" class="text-indigo-600 hover:text-indigo-800 underline font-medium">
+                        サンプル英文を入力して試す
+                    </button>
+                </div>
+
+                <!-- 編集可能な英文テキストエリア -->
+                <div class="relative">
+                    <textarea id="speech-textarea" rows="6" oninput="onTextEdited()" placeholder="ここに読み取られた英文が表示されます。直接入力して発音練習することもできます。" class="w-full p-4 rounded-2xl border-2 border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none text-base sm:text-lg leading-relaxed text-slate-800 font-medium transition resize-y"></textarea>
+                    <button onclick="copySpeechText()" class="absolute bottom-3 right-3 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium px-2.5 py-1.5 rounded-lg transition flex items-center gap-1" title="英文をコピー">
+                        <i class="fa-regular fa-copy"></i>
+                        <span>コピー</span>
+                    </button>
+                </div>
+
+                <!-- 学習サポートボタン（AIワンポイント添削） -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button id="btn-ai-advice" onclick="getSpeechFeedback()" class="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold px-4 py-2.5 rounded-xl transition flex items-center gap-2 text-xs sm:text-sm">
+                        <i class="fa-solid fa-sparkles text-amber-500"></i>
+                        <span>AIに自然な表現・発音のコツを聞く</span>
+                    </button>
+
+                    <button onclick="scrollToStep3()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2.5 rounded-xl shadow-sm transition flex items-center gap-2 text-xs sm:text-sm ml-auto">
+                        <span>この英文で発音練習へ</span>
+                        <i class="fa-solid fa-arrow-down"></i>
+                    </button>
+                </div>
+
+                <!-- AI添削アドバイス表示パネル -->
+                <div id="ai-advice-box" class="hidden bg-amber-50/80 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-2.5 text-sm text-slate-800">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-bold text-amber-900 flex items-center gap-2">
+                            <i class="fa-solid fa-graduation-cap text-amber-600"></i>
+                            <span>先生AIからのワンポイントアドバイス</span>
+                        </h4>
+                        <button onclick="document.getElementById('ai-advice-box').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <div id="ai-advice-content" class="leading-relaxed space-y-2 text-slate-700 whitespace-pre-wrap"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             STEP 3: お手本の発音再生 ＆ スピードコントロール
+        ========================================================= -->
+        <section id="section-step-3" class="bg-white rounded-3xl shadow-sm border border-emerald-200 overflow-hidden transition-all">
+            <div class="bg-emerald-50/80 px-5 py-4 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-emerald-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">STEP 3</span>
+                    <h2 class="font-bold text-base sm:text-lg text-slate-800">お手本の発音を聞いて練習しよう</h2>
+                </div>
+                <span id="tts-status-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-600">
+                    待機中
+                </span>
+            </div>
+
+            <div class="p-5 space-y-6">
+                <!-- 読み上げハイライト表示エリア（カラオケ風リーダー） -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                            <i class="fa-solid fa-book-open-reader text-emerald-600 mr-1"></i>読み上げフォロー表示（読んでいる単語が光ります）
+                        </span>
+                    </div>
+                    <div id="highlight-display" class="p-5 rounded-2xl bg-slate-50 border border-slate-200 min-h-[110px] text-lg sm:text-xl leading-relaxed font-medium text-slate-800 select-text">
+                        <span class="text-slate-400 text-sm">上のステップで英文を読み取るか入力すると、ここに表示されます。</span>
+                    </div>
+                </div>
+
+                <!-- 音声設定 ＆ スピードコントロールパネル -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50/80 p-4 rounded-2xl border border-slate-200/80">
+                    <!-- スピード調整（スライダー＆プリセット） -->
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <label for="rate-slider" class="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                                <i class="fa-solid fa-gauge-high text-blue-600"></i>
+                                <span>再生スピード</span>
+                            </label>
+                            <span id="rate-value-display" class="bg-blue-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg">
+                                1.00x (標準)
+                            </span>
+                        </div>
+
+                        <input type="range" id="rate-slider" min="0.4" max="1.5" step="0.05" value="1.0" oninput="updateSpeechRate(this.value)" class="w-full">
+
+                        <!-- スピードプリセットボタン -->
+                        <div class="grid grid-cols-4 gap-1.5 pt-1">
+                            <button type="button" onclick="setPresetRate(0.5)" data-rate="0.5" class="rate-preset-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-blue-50 transition">
+                                0.5x<br><span class="text-[10px] font-normal text-slate-500">ゆっくり</span>
+                            </button>
+                            <button type="button" onclick="setPresetRate(0.75)" data-rate="0.75" class="rate-preset-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-blue-50 transition">
+                                0.75x<br><span class="text-[10px] font-normal text-slate-500">少しゆっくり</span>
+                            </button>
+                            <button type="button" onclick="setPresetRate(1.0)" data-rate="1.0" class="rate-preset-btn py-2 px-1 rounded-xl text-xs font-bold border-2 border-blue-600 bg-blue-50 text-blue-700 transition">
+                                1.0x<br><span class="text-[10px] font-normal text-blue-600">標準</span>
+                            </button>
+                            <button type="button" onclick="setPresetRate(1.25)" data-rate="1.25" class="rate-preset-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-blue-50 transition">
+                                1.25x<br><span class="text-[10px] font-normal text-slate-500">速め</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 英語ボイス（発音アクセント）選択 -->
+                    <div class="space-y-3 flex flex-col justify-between">
+                        <div>
+                            <label for="voice-select" class="text-sm font-bold text-slate-700 flex items-center gap-1.5 mb-2">
+                                <i class="fa-solid fa-earth-americas text-emerald-600"></i>
+                                <span>英語の声・発音（アクセント）</span>
+                            </label>
+                            <select id="voice-select" onchange="onVoiceChange()" class="w-full p-3 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-800 focus:border-emerald-500 outline-none">
+                                <option value="">英語音声を読み込み中...</option>
+                            </select>
+                        </div>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            <i class="fa-solid fa-circle-info text-blue-500 mr-1"></i>
+                            再生中にスピードや声を変えると、自動的に新しい設定で最初から再生し直します。
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 再生・一時停止・停止 メイン操作ボタン -->
+                <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 pt-1">
+                    <button id="btn-play" onclick="playSpeech()" class="flex-1 sm:flex-initial min-w-[160px] bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-4 px-8 rounded-2xl shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2.5 text-base sm:text-lg">
+                        <i class="fa-solid fa-play"></i>
+                        <span id="btn-play-label">お手本を再生</span>
+                    </button>
+
+                    <button id="btn-pause" onclick="pauseSpeech()" disabled class="bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-4 px-6 rounded-2xl transition flex items-center justify-center gap-2 text-base">
+                        <i class="fa-solid fa-pause"></i>
+                        <span>一時停止</span>
+                    </button>
+
+                    <button id="btn-stop" onclick="stopSpeech()" disabled class="bg-rose-500 hover:bg-rose-400 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-4 px-6 rounded-2xl transition flex items-center justify-center gap-2 text-base">
+                        <i class="fa-solid fa-stop"></i>
+                        <span>停止</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- フッター -->
+    <footer class="text-center py-6 text-xs text-slate-400">
+        <p>English Speech Coach &copy; 2026 - 英語スピーチ・発表練習サポートツール</p>
+    </footer>
+
+    <!-- =========================================================
+         JavaScript ロジック
+    ========================================================= -->
+    <script>
+        // --- Gemini API 設定 ---
+        const apiKey = ""; // 実行環境から自動注入されます
+        const GEMINI_MODEL = "gemini-3-flash-preview";
+
+        // --- アプリケーション状態管理 ---
+        let mediaStream = null;
+        let currentFacingMode = "environment"; // 背面カメラ優先
+        let currentImageBase64 = null; // 撮影または選択された画像のDataURL
+        let currentRotation = 0;
+
+        // TTS（Web Speech API）状態管理
+        let synth = window.speechSynthesis;
+        let availableEnglishVoices = [];
+        let currentUtterance = null;
+        let speechRate = 1.0;
+        let isPaused = false;
+        let isSpeaking = false;
+
+        // DOM要素の参照
+        const videoEl = document.getElementById("camera-video");
+        const canvasEl = document.getElementById("capture-canvas");
+        const placeholderEl = document.getElementById("camera-placeholder");
+        const overlayEl = document.getElementById("camera-overlay");
+        const cameraControlsEl = document.getElementById("camera-controls");
+        const canvasControlsEl = document.getElementById("canvas-controls");
+        const speechTextarea = document.getElementById("speech-textarea");
+        const highlightDisplay = document.getElementById("highlight-display");
+
+        // =========================================================
+        // 1. 初期化処理
+        // =========================================================
+        window.addEventListener("DOMContentLoaded", () => {
+            initVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = initVoices;
+            }
+            updateStepBadges(1);
+        });
+
+        // ページ離脱時にカメラと音声を安全に停止
+        window.addEventListener("beforeunload", () => {
+            stopCameraStream();
+            if (synth) synth.cancel();
+        });
+
+        // =========================================================
+        // 2. 通知トースト＆UIヘルパー
+        // =========================================================
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toast-container");
+            const toast = document.createElement("div");
+
+            const styles = {
+                info: "bg-slate-800 text-white border-slate-700",
+                success: "bg-emerald-600 text-white border-emerald-500",
+                warning: "bg-amber-500 text-white border-amber-400",
+                error: "bg-rose-600 text-white border-rose-500"
+            };
+            const icons = {
+                info: "fa-circle-info",
+                success: "fa-circle-check",
+                warning: "fa-triangle-exclamation",
+                error: "fa-circle-xmark"
+            };
+
+            toast.className = `${styles[type] || styles.info} border px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm font-medium pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i>
+                <span class="leading-snug">${message}</span>
+            `;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove("translate-y-2", "opacity-0");
+            });
+
+            setTimeout(() => {
+                toast.classList.add("opacity-0", "translate-y-2");
+                setTimeout(() => toast.remove(), 300);
+            }, 3800);
+        }
+
+        function updateStepBadges(activeStep) {
+            for (let i = 1; i <= 3; i++) {
+                const badge = document.getElementById(`badge-step-${i}`);
+                const numSpan = badge.querySelector("span");
+                if (i === activeStep) {
+                    badge.className = "flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-blue-600 text-white font-bold text-xs sm:text-sm shadow-sm transition-all";
+                    numSpan.className = "w-6 h-6 rounded-full bg-white text-blue-600 flex items-center justify-center text-xs font-extrabold";
+                } else if (i < activeStep) {
+                    badge.className = "flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-emerald-100 text-emerald-800 font-bold text-xs sm:text-sm transition-all";
+                    numSpan.className = "w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-extrabold";
+                } else {
+                    badge.className = "flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs sm:text-sm transition-all";
+                    numSpan.className = "w-6 h-6 rounded-full bg-slate-300 text-white flex items-center justify-center text-xs font-extrabold";
+                }
+            }
+        }
+
+        // =========================================================
+        // 3. カメラ起動・撮影・Canvas画像処理
+        // =========================================================
+        async function startCamera() {
+            stopCameraStream();
+            try {
+                // 背面カメラ（environment）を優先し、失敗時は任意のカメラにフォールバック
+                const constraints = {
+                    video: {
+                        facingMode: { ideal: currentFacingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                };
+
+                try {
+                    mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+                } catch (err) {
+                    mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                }
+
+                videoEl.srcObject = mediaStream;
+                await videoEl.play();
+
+                // UI切り替え
+                placeholderEl.classList.add("hidden");
+                canvasEl.classList.add("hidden");
+                canvasControlsEl.classList.add("hidden");
+
+                videoEl.classList.remove("hidden");
+                overlayEl.classList.remove("hidden");
+                cameraControlsEl.classList.remove("hidden");
+
+                const facingLabel = document.getElementById("camera-facing-label");
+                facingLabel.textContent = currentFacingMode === "environment" ? "背面カメラ" : "インカメラ";
+                updateStepBadges(1);
+            } catch (error) {
+                console.error("Camera error:", error);
+                showToast("カメラを起動できませんでした。ブラウザの許可を確認するか、「画像ファイルを選択」をお使いください。", "error");
+            }
+        }
+
+        function stopCameraStream() {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+            videoEl.srcObject = null;
+        }
+
+        function switchCamera() {
+            currentFacingMode = currentFacingMode === "environment" ? "user" : "environment";
+            startCamera();
+        }
+
+        // ビデオフレームをCanvasに描画してキャプチャ
+        function capturePhoto() {
+            if (!videoEl.videoWidth || !videoEl.videoHeight) {
+                showToast("カメラ映像の準備ができていません。", "warning");
+                return;
+            }
+
+            canvasEl.width = videoEl.videoWidth;
+            canvasEl.height = videoEl.videoHeight;
+            const ctx = canvasEl.getContext("2d");
+            ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+
+            // JPEG形式で高品質保存
+            currentImageBase64 = canvasEl.toDataURL("image/jpeg", 0.92);
+            currentRotation = 0;
+
+            stopCameraStream();
+            showCanvasPreview();
+            showToast("原稿を撮影しました！内容を確認して「AIで手書き英文を読み取る」を押してください。", "success");
+        }
+
+        // ローカル画像ファイル選択時の処理
+        function handleFileUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            if (!file.type.startsWith("image/")) {
+                showToast("画像ファイル（JPG, PNGなど）を選択してください。", "warning");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    // 大きすぎる画像は適度にリサイズしてCanvasへ描画（通信高速化・OCR精度維持）
+                    const maxDim = 2000;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+
+                    canvasEl.width = w;
+                    canvasEl.height = h;
+                    const ctx = canvasEl.getContext("2d");
+                    ctx.drawImage(img, 0, 0, w, h);
+
+                    currentImageBase64 = canvasEl.toDataURL("image/jpeg", 0.92);
+                    currentRotation = 0;
+
+                    stopCameraStream();
+                    showCanvasPreview();
+                    showToast("画像を読み込みました！向きが合っていれば読み取りボタンを押してください。", "success");
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            // 同じファイルを再選択できるようにリセット
+            event.target.value = "";
+        }
+
+        function showCanvasPreview() {
+            placeholderEl.classList.add("hidden");
+            videoEl.classList.add("hidden");
+            overlayEl.classList.add("hidden");
+            cameraControlsEl.classList.add("hidden");
+
+            canvasEl.classList.remove("hidden");
+            canvasControlsEl.classList.remove("hidden");
+        }
+
+        // Canvas上の画像を90度単位で回転
+        function rotateCanvasImage(degrees) {
+            if (!currentImageBase64) return;
+
+            const img = new Image();
+            img.onload = () => {
+                const rad = (degrees * Math.PI) / 180;
+                const sin = Math.abs(Math.sin(rad));
+                const cos = Math.abs(Math.cos(rad));
+
+                const newWidth = Math.round(img.width * cos + img.height * sin);
+                const newHeight = Math.round(img.width * sin + img.height * cos);
+
+                canvasEl.width = newWidth;
+                canvasEl.height = newHeight;
+
+                const ctx = canvasEl.getContext("2d");
+                ctx.save();
+                ctx.translate(newWidth / 2, newHeight / 2);
+                ctx.rotate(rad);
+                ctx.drawImage(img, -img.width / 2, -img.height / 2);
+                ctx.restore();
+
+                currentImageBase64 = canvasEl.toDataURL("image/jpeg", 0.92);
+            };
+            img.src = currentImageBase64;
+        }
+
+        function retakePhoto() {
+            currentImageBase64 = null;
+            startCamera();
+        }
+
+        // =========================================================
+        // 4. Gemini API による手書き英文OCR ＆ 学習アドバイス
+        // =========================================================
+        async function fetchGeminiWithRetry(payload, maxRetries = 4) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+            let delay = 1000;
+
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+                            await new Promise(res => setTimeout(res, delay));
+                            delay *= 2;
+                            continue;
+                        }
+                        throw new Error(`API Error: ${response.status}`);
+                    }
+
+                    return await response.json();
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function recognizeHandwriting() {
+            if (!currentImageBase64) {
+                showToast("先に原稿を撮影するか、画像を選択してください。", "warning");
+                return;
+            }
+
+            // 音声再生中なら停止
+            stopSpeech();
+
+            const loadingEl = document.getElementById("ocr-loading");
+            const btnOcr = document.getElementById("btn-run-ocr");
+
+            loadingEl.classList.remove("hidden");
+            btnOcr.disabled = true;
+            btnOcr.classList.add("opacity-60", "cursor-not-allowed");
+
+            // ローディング表示位置へスムーズスクロール
+            loadingEl.scrollIntoView({ behavior: "smooth", block: "center" });
+
+            try {
+                // DataURLからBase64本体を抽出
+                const base64Data = currentImageBase64.split(",")[1];
+
+                const prompt = `あなたは英語教育の専門家です。添付された画像に書かれている「生徒の手書きの英作文・スピーチ原稿」を正確に読み取り、英文テキストとして書き起こしてください。
+
+【ルール】
+- 画像内の手書き英文のみを出力してください（挨拶、前置き、解説、マークダウンのコードブロック記号などは一切含めないでください）。
+- 文脈や単語のつづりから、手書き特有のクセ（aとo、rとn、lとIなど）を文脈に沿って適切に判読してください。
+- 段落や改行は原稿の流れに合わせて自然に整えてください。
+- もし画像内に英文が全く見つからない場合のみ、「NO_TEXT_FOUND」とだけ出力してください。`;
+
+                const payload = {
+                    contents: [
+                        {
+                            role: "user",
+                            parts: [
+                                { text: prompt },
+                                {
+                                    inlineData: {
+                                        mimeType: "image/jpeg",
+                                        data: base64Data
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                };
+
+                const result = await fetchGeminiWithRetry(payload);
+                const extractedText = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
+                if (!extractedText || extractedText === "NO_TEXT_FOUND") {
+                    showToast("画像から英文を読み取れませんでした。明るい場所で文字が大きく写るように撮り直してみてください。", "warning");
+                    return;
+                }
+
+                // テキストエリアとハイライトビューに反映
+                speechTextarea.value = extractedText;
+                onTextEdited();
+                updateStepBadges(2);
+
+                showToast("手書き英文の読み取りが完了しました！", "success");
+                document.getElementById("section-step-2").scrollIntoView({ behavior: "smooth", block: "start" });
+
+            } catch (error) {
+                console.error("OCR error:", error);
+                showToast("読み取り中に通信エラーが発生しました。もう一度お試しください。", "error");
+            } finally {
+                loadingEl.classList.add("hidden");
+                btnOcr.disabled = false;
+                btnOcr.classList.remove("opacity-60", "cursor-not-allowed");
+            }
+        }
+
+        // ワンポイント添削＆発音アドバイス取得
+        async function getSpeechFeedback() {
+            const text = speechTextarea.value.trim();
+            if (!text) {
+                showToast("先に英文を読み取るか、入力してください。", "warning");
+                return;
+            }
+
+            const btnAdvice = document.getElementById("btn-ai-advice");
+            const adviceBox = document.getElementById("ai-advice-box");
+            const adviceContent = document.getElementById("ai-advice-content");
+
+            const originalBtnHtml = btnAdvice.innerHTML;
+            btnAdvice.disabled = true;
+            btnAdvice.innerHTML = `<i class="fa-solid fa-spinner animate-spin text-amber-600"></i><span>先生がチェック中...</span>`;
+
+            try {
+                const prompt = `あなたは日本の学校の優しく丁寧な英語の先生です。生徒が書いた以下の英語スピーチ原稿を見て、中学生・高校生にもわかりやすく日本語でアドバイスをください。
+
+【生徒の英文】
+${text}
+
+【出力してほしい内容（簡潔に3項目で）】
+1. 良い点（褒めるポイント）
+2. より自然にするための表現・文法アドバイス（修正案があれば提示）
+3. スピーチ発表で意識すると良い発音・イントネーションのコツ`;
+
+                const payload = {
+                    contents: [{ role: "user", parts: [{ text: prompt }] }]
+                };
+
+                const result = await fetchGeminiWithRetry(payload);
+                const feedback = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
+                if (feedback) {
+                    adviceContent.textContent = feedback;
+                    adviceBox.classList.remove("hidden");
+                    showToast("先生AIからのアドバイスが届きました！", "success");
+                }
+            } catch (error) {
+                console.error("Feedback error:", error);
+                showToast("アドバイスの取得に失敗しました。もう一度お試しください。", "error");
+            } finally {
+                btnAdvice.disabled = false;
+                btnAdvice.innerHTML = originalBtnHtml;
+            }
+        }
+
+        // =========================================================
+        // 5. テキスト編集 ＆ ハイライト表示用DOM構築
+        // =========================================================
+        function onTextEdited() {
+            const text = speechTextarea.value;
+            const trimmed = text.trim();
+
+            // 単語数カウント
+            const words = trimmed ? trimmed.split(/\s+/).length : 0;
+            document.getElementById("word-count-badge").textContent = `${words} ${words === 1 ? "word" : "words"}`;
+
+            // 再生中であれば停止してリセット
+            if (isSpeaking || isPaused) {
+                stopSpeech();
+            }
+
+            renderHighlightText(text);
+        }
+
+        // テキストを単語・空白トークンに分割し、各単語の文字位置インデックスを保持して描画
+        function renderHighlightText(text) {
+            if (!text.trim()) {
+                highlightDisplay.innerHTML = `<span class="text-slate-400 text-sm">上のステップで英文を読み取るか入力すると、ここに表示されます。</span>`;
+                return;
+            }
+
+            highlightDisplay.innerHTML = "";
+            // 改行やスペースも含めてトークン化
+            const regex = /(\S+|\s+)/g;
+            let match;
+            while ((match = regex.exec(text)) !== null) {
+                const token = match[0];
+                const startIndex = match.index;
+                const endIndex = startIndex + token.length;
+
+                if (/^\s+$/.test(token)) {
+                    // 空白・改行はそのままテキストノードとして追加
+                    highlightDisplay.appendChild(document.createTextNode(token));
+                } else {
+                    // 単語はspan要素でラップし、文字位置属性を付与
+                    const span = document.createElement("span");
+                    span.textContent = token;
+                    span.dataset.start = startIndex;
+                    span.dataset.end = endIndex;
+                    span.className = "speech-token transition-colors duration-100";
+                    highlightDisplay.appendChild(span);
+                }
+            }
+        }
+
+        function insertSampleText() {
+            const sample = "Hello, everyone. Today, I would like to talk about my dream for the future. I want to become an engineer who creates useful apps for students around the world. Thank you for listening.";
+            speechTextarea.value = sample;
+            onTextEdited();
+            updateStepBadges(2);
+            showToast("サンプル英文を入力しました。下の「お手本を再生」で発音を聞いてみましょう！", "info");
+        }
+
+        function copySpeechText() {
+            const text = speechTextarea.value;
+            if (!text) return;
+            speechTextarea.select();
+            document.execCommand("copy");
+            window.getSelection().removeAllRanges();
+            showToast("英文をクリップボードにコピーしました。", "success");
+        }
+
+        function scrollToStep3() {
+            updateStepBadges(3);
+            document.getElementById("section-step-3").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        // =========================================================
+        // 6. Web Speech API（お手本発音生成・スピード調整・ハイライト）
+        // =========================================================
+        function initVoices() {
+            const allVoices = synth.getVoices();
+            if (!allVoices.length) return;
+
+            // 英語音声（en-US, en-GB, en-AU など）を抽出
+            availableEnglishVoices = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith("en"));
+
+            const voiceSelect = document.getElementById("voice-select");
+            voiceSelect.innerHTML = "";
+
+            if (availableEnglishVoices.length === 0) {
+                const opt = document.createElement("option");
+                opt.value = "";
+                opt.textContent = "標準の英語音声（ブラウザ既定）";
+                voiceSelect.appendChild(opt);
+                return;
+            }
+
+            // 聞き取りやすい標準的な英語ボイス（US / UK）を優先ソート
+            availableEnglishVoices.sort((a, b) => {
+                const scoreA = (a.lang.includes("US") ? 2 : a.lang.includes("GB") ? 1 : 0) + (a.name.includes("Google") || a.name.includes("Natural") ? 2 : 0);
+                const scoreB = (b.lang.includes("US") ? 2 : b.lang.includes("GB") ? 1 : 0) + (b.name.includes("Google") || b.name.includes("Natural") ? 2 : 0);
+                return scoreB - scoreA;
+            });
+
+            availableEnglishVoices.forEach((voice, index) => {
+                const opt = document.createElement("option");
+                opt.value = index;
+                const regionLabel = voice.lang === "en-US" ? "アメリカ英語" :
+                                    voice.lang === "en-GB" ? "イギリス英語" :
+                                    voice.lang === "en-AU" ? "オーストラリア英語" : voice.lang;
+                opt.textContent = `${voice.name} (${regionLabel})`;
+                voiceSelect.appendChild(opt);
+            });
+        }
+
+        // スピードスライダー変更時
+        function updateSpeechRate(val) {
+            speechRate = parseFloat(val);
+            const labelEl = document.getElementById("rate-value-display");
+            let desc = "";
+            if (speechRate <= 0.6) desc = " (ゆっくり)";
+            else if (speechRate < 0.95) desc = " (少しゆっくり)";
+            else if (speechRate <= 1.05) desc = " (標準)";
+            else desc = " (速め)";
+
+            labelEl.textContent = `${speechRate.toFixed(2)}x${desc}`;
+
+            // プリセットボタンのアクティブ表示を更新
+            document.querySelectorAll(".rate-preset-btn").forEach(btn => {
+                const btnRate = parseFloat(btn.dataset.rate);
+                if (Math.abs(btnRate - speechRate) < 0.01) {
+                    btn.className = "rate-preset-btn py-2 px-1 rounded-xl text-xs font-bold border-2 border-blue-600 bg-blue-50 text-blue-700 transition";
+                } else {
+                    btn.className = "rate-preset-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-blue-50 transition";
+                }
+            });
+
+            // 再生中の場合は新しい速度で即座に再スタート
+            if (isSpeaking && !isPaused) {
+                restartSpeechWithNewSettings();
+            }
+        }
+
+        function setPresetRate(rate) {
+            const slider = document.getElementById("rate-slider");
+            slider.value = rate;
+            updateSpeechRate(rate);
+        }
+
+        function onVoiceChange() {
+            if (isSpeaking && !isPaused) {
+                restartSpeechWithNewSettings();
+            }
+        }
+
+        function restartSpeechWithNewSettings() {
+            synth.cancel();
+            setTimeout(() => {
+                playSpeech(true);
+            }, 60);
+        }
+
+        // 再生開始・再開
+        function playSpeech(forceRestart = false) {
+            const text = speechTextarea.value.trim();
+            if (!text) {
+                showToast("読み上げる英文がありません。Step 1で撮影するか、Step 2で英文を入力してください。", "warning");
+                return;
+            }
+
+            updateStepBadges(3);
+
+            // 一時停止中からの再開
+            if (isPaused && !forceRestart) {
+                synth.resume();
+                isPaused = false;
+                isSpeaking = true;
+                updateTTSButtons("playing");
+                return;
+            }
+
+            // 既存の読み上げをクリア
+            synth.cancel();
+            clearWordHighlights();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = "en-US";
+            utterance.rate = speechRate;
+            utterance.pitch = 1.0;
+
+            // 選択されたボイスを設定
+            const voiceIndex = document.getElementById("voice-select").value;
+            if (voiceIndex !== "" && availableEnglishVoices[voiceIndex]) {
+                utterance.voice = availableEnglishVoices[voiceIndex];
+                utterance.lang = availableEnglishVoices[voiceIndex].lang;
+            }
+
+            // 単語ごとの読み上げ位置イベント（ハイライト連動）
+            utterance.onboundary = (event) => {
+                if (event.name === "word") {
+                    highlightWordAtCharIndex(event.charIndex);
+                }
+            };
+
+            utterance.onstart = () => {
+                isSpeaking = true;
+                isPaused = false;
+                updateTTSButtons("playing");
+            };
+
+            utterance.onend = () => {
+                isSpeaking = false;
+                isPaused = false;
+                clearWordHighlights();
+                updateTTSButtons("idle");
+            };
+
+            utterance.onerror = (event) => {
+                // cancel()によるinterruptedエラーは無視
+                if (event.error === "interrupted" || event.error === "canceled") return;
+                console.error("TTS error:", event);
+                isSpeaking = false;
+                isPaused = false;
+                clearWordHighlights();
+                updateTTSButtons("idle");
+                showToast("音声の再生中に問題が発生しました。もう一度再生ボタンを押してください。", "error");
+            };
+
+            currentUtterance = utterance;
+            synth.speak(utterance);
+        }
+
+        function pauseSpeech() {
+            if (synth.speaking && !isPaused) {
+                synth.pause();
+                isPaused = true;
+                updateTTSButtons("paused");
+            }
+        }
+
+        function stopSpeech() {
+            synth.cancel();
+            isSpeaking = false;
+            isPaused = false;
+            clearWordHighlights();
+            updateTTSButtons("idle");
+        }
+
+        // 指定された文字インデックスに該当する単語スパンをハイライト
+        function highlightWordAtCharIndex(charIndex) {
+            const tokens = highlightDisplay.querySelectorAll(".speech-token");
+            tokens.forEach(span => {
+                const start = parseInt(span.dataset.start, 10);
+                const end = parseInt(span.dataset.end, 10);
+                if (charIndex >= start && charIndex < end) {
+                    span.classList.add("highlight-word");
+                } else {
+                    span.classList.remove("highlight-word");
+                }
+            });
+        }
+
+        function clearWordHighlights() {
+            highlightDisplay.querySelectorAll(".highlight-word").forEach(el => {
+                el.classList.remove("highlight-word");
+            });
+        }
+
+        function updateTTSButtons(state) {
+            const btnPlay = document.getElementById("btn-play");
+            const btnPlayLabel = document.getElementById("btn-play-label");
+            const btnPause = document.getElementById("btn-pause");
+            const btnStop = document.getElementById("btn-stop");
+            const statusBadge = document.getElementById("tts-status-badge");
+
+            if (state === "playing") {
+                btnPlay.disabled = true;
+                btnPlay.classList.add("opacity-60");
+                btnPlayLabel.textContent = "再生中...";
+                btnPause.disabled = false;
+                btnStop.disabled = false;
+                statusBadge.textContent = "🔊 再生中";
+                statusBadge.className = "text-xs font-bold px-3 py-1 rounded-full bg-emerald-600 text-white animate-pulse";
+            } else if (state === "paused") {
+                btnPlay.disabled = false;
+                btnPlay.classList.remove("opacity-60");
+                btnPlayLabel.textContent = "再開する";
+                btnPause.disabled = true;
+                btnStop.disabled = false;
+                statusBadge.textContent = "⏸ 一時停止中";
+                statusBadge.className = "text-xs font-bold px-3 py-1 rounded-full bg-amber-500 text-white";
+            } else {
+                btnPlay.disabled = false;
+                btnPlay.classList.remove("opacity-60");
+                btnPlayLabel.textContent = "お手本を再生";
+                btnPause.disabled = true;
+                btnStop.disabled = true;
+                statusBadge.textContent = "待機中";
+                statusBadge.className = "text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-600";
+            }
+        }
+
+        // 全体リセット
+        function resetAll() {
+            stopSpeech();
+            stopCameraStream();
+            currentImageBase64 = null;
+
+            videoEl.classList.add("hidden");
+            overlayEl.classList.add("hidden");
+            cameraControlsEl.classList.add("hidden");
+            canvasEl.classList.add("hidden");
+            canvasControlsEl.classList.add("hidden");
+            placeholderEl.classList.remove("hidden");
+
+            speechTextarea.value = "";
+            document.getElementById("ai-advice-box").classList.add("hidden");
+            onTextEdited();
+            setPresetRate(1.0);
+            updateStepBadges(1);
+
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            showToast("初期状態にリセットしました。", "info");
+        }
+    </script>
+</body>
+</html>
